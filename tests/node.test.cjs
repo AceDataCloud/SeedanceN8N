@@ -4,7 +4,11 @@ const { Seedance } = require('../dist/nodes/Seedance/Seedance.node.js');
 const { taskResult } = require('../dist/nodes/Seedance/helpers.js');
 const { AceDataSeedanceApi } = require('../dist/credentials/AceDataSeedanceApi.credentials.js');
 
-function context(parameters, responses, { count = 1, continueOnFail = false } = {}) {
+function context(
+	parameters,
+	responses,
+	{ count = 1, continueOnFail = false, typeVersion = 1 } = {},
+) {
 	const calls = [];
 	let next = 0;
 	return {
@@ -13,7 +17,7 @@ function context(parameters, responses, { count = 1, continueOnFail = false } = 
 		getNode: () => ({
 			name: 'Test Seedance',
 			type: '@acedatacloud/n8n-nodes-seedance.seedance',
-			typeVersion: 1,
+			typeVersion,
 			position: [0, 0],
 			parameters: {},
 		}),
@@ -60,6 +64,47 @@ test('create submits once asynchronously and preserves the selected model', asyn
 		traceId: 'trace-1',
 	});
 	assert.deepEqual(items[0].pairedItem, { item: 0 });
+});
+
+test('version 1 and 1.1 serialize the same selected generation settings', async () => {
+	const settings = {
+		model: 'doubao-seedance-2-0-fast-260128',
+		duration: 9,
+		resolution: '1080p',
+		ratio: '9:16',
+	};
+	const input = { ...create, inputMode: 'image', imageUrl: 'https://example.test/first.png' };
+	const frame = { lastFrameUrl: 'https://example.test/last.png', generateAudio: false };
+	const legacy = context({ ...input, ...settings, options: frame }, [{ task_id: 'task-1' }]);
+	const current = context(
+		{ ...input, options: { ...settings, ...frame } },
+		[{ task_id: 'task-1' }],
+		{ typeVersion: 1.1 },
+	);
+	const node = new Seedance();
+	const [legacyItems] = await node.execute.call(legacy);
+	const [currentItems] = await node.execute.call(current);
+	assert.equal(current.calls.length, 1);
+	assert.deepEqual(current.calls, legacy.calls);
+	assert.deepEqual(currentItems, legacyItems);
+	assert.equal(currentItems[0].json.taskId, 'task-1');
+});
+
+test('version 1.1 with empty Options preserves the configured defaults', async () => {
+	const ctx = context(
+		{ resource: 'video', operation: 'create', prompt: create.prompt },
+		[{ task_id: 'task-1' }],
+		{ typeVersion: 1.1 },
+	);
+	await new Seedance().execute.call(ctx);
+	assert.deepEqual(ctx.calls[0].body, {
+		model: create.model,
+		content: [{ type: 'text', text: create.prompt }],
+		async: true,
+		duration: 5,
+		resolution: '720p',
+		ratio: '16:9',
+	});
 });
 
 test('query preserves pending, success and terminal failure independently', async () => {

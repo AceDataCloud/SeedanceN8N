@@ -15,7 +15,7 @@ import {
 	submissionResult,
 	taskResult,
 } from './helpers';
-import { properties } from './properties';
+import { properties, SEEDANCE_OPTIONS_VERSION, videoDefaults } from './properties';
 
 export class Seedance implements INodeType {
 	description: INodeTypeDescription = {
@@ -23,7 +23,7 @@ export class Seedance implements INodeType {
 		name: 'seedance',
 		icon: { light: 'file:icon.png', dark: 'file:icon.dark.png' },
 		group: ['transform'],
-		version: 1,
+		version: [1, SEEDANCE_OPTIONS_VERSION],
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description:
 			'Create Seedance videos from text or frames and retrieve the same task through Ace Data Cloud',
@@ -127,13 +127,22 @@ export class Seedance implements INodeType {
 					} else if (mode !== 'text') {
 						throw new NodeOperationError(this.getNode(), 'Select a supported input mode');
 					}
+					const usesOptions = this.getNode().typeVersion >= SEEDANCE_OPTIONS_VERSION;
 					const body: IDataObject = {
-						model: this.getNodeParameter('model', index) as string,
+						model: usesOptions
+							? (options.model ?? videoDefaults.model)
+							: this.getNodeParameter('model', index),
 						content,
 						async: true,
-						duration: this.getNodeParameter('duration', index, 5) as number,
-						resolution: this.getNodeParameter('resolution', index, '720p') as string,
-						ratio: this.getNodeParameter('ratio', index, '16:9') as string,
+						duration: usesOptions
+							? (options.duration ?? videoDefaults.duration)
+							: this.getNodeParameter('duration', index, videoDefaults.duration),
+						resolution: usesOptions
+							? (options.resolution ?? videoDefaults.resolution)
+							: this.getNodeParameter('resolution', index, videoDefaults.resolution),
+						ratio: usesOptions
+							? (options.ratio ?? videoDefaults.ratio)
+							: this.getNodeParameter('ratio', index, videoDefaults.ratio),
 					};
 					if (
 						typeof body.duration !== 'number' ||

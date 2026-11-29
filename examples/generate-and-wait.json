@@ -16,7 +16,7 @@
 			"typeVersion": 1,
 			"position": [0, -300],
 			"parameters": {
-				"content": "## Seedance through AceDataCloud\nInstall @acedatacloud/n8n-nodes-seedance, then select your service credential on Create and Get Task. Edit the prompt and model before running. One execution creates one paid generation task. Querying does not resubmit it. The 30-minute deadline stops waiting; it does not cancel a service task.",
+				"content": "## Seedance through AceDataCloud\nInstall @acedatacloud/n8n-nodes-seedance, then select your service credential on Create and Get Task. Edit the prompt and review the model under Create → Options before running. One execution creates one paid generation task. Querying does not resubmit it. The 30-minute deadline stops waiting; it does not cancel a service task.",
 				"height": 230,
 				"width": 540
 			}
@@ -25,18 +25,20 @@
 			"id": "create",
 			"name": "Create",
 			"type": "@acedatacloud/n8n-nodes-seedance.seedance",
-			"typeVersion": 1,
+			"typeVersion": 1.1,
 			"position": [220, 0],
 			"parameters": {
 				"resource": "video",
 				"operation": "create",
 				"prompt": "A peaceful ocean at sunrise, slow cinematic camera movement",
-				"model": "doubao-seedance-2-0-260128",
 				"simplify": true,
-				"duration": 5,
-				"resolution": "720p",
-				"ratio": "16:9",
-				"inputMode": "text"
+				"inputMode": "text",
+				"options": {
+					"model": "doubao-seedance-2-0-260128",
+					"duration": 5,
+					"resolution": "720p",
+					"ratio": "16:9"
+				}
 			},
 			"retryOnFail": false
 		},
@@ -83,7 +85,7 @@
 			"id": "get-task",
 			"name": "Get Task",
 			"type": "@acedatacloud/n8n-nodes-seedance.seedance",
-			"typeVersion": 1,
+			"typeVersion": 1.1,
 			"position": [880, 0],
 			"parameters": {
 				"resource": "task",
