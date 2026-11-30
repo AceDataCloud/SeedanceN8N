@@ -16,7 +16,7 @@
       "id": "query",
       "name": "Seedance Query",
       "type": "@acedatacloud/n8n-nodes-seedance.seedance",
-      "typeVersion": 1,
+      "typeVersion": 1.1,
       "position": [
         220,
         0

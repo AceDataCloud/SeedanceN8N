@@ -30,7 +30,7 @@ Official n8n tutorial image, referenced on 2026-10-18; its original capture date
 2. Paste an existing task ID returned by this same service. The **Task ID** field is not a prompt or a video/image URL. Leave creation and n8n retry-on-fail off.
 3. Execute that query node once. Continue only when `finished` and `successful` are true; inspect `data` for the final media URL. A pending response or task ID is not the final output. Record 401/403 and check access rather than creating a replacement task.
 
-For new creation, choose **Resource → Video**, **Operation → Create**, then explicitly select the model and inputs. Check [current pricing](https://platform.acedata.cloud/models?utm_source=opensource&utm_medium=referral&utm_campaign=evergreen) and balance before executing once. Keep the returned ID and query it after a timeout; restarting creation can incur another charge. Each incoming item can create a separate task. No model fallback is added by this integration.
+For new creation, choose **Resource → Video**, **Operation → Create**, then choose an input mode and fill in the prompt. Set a model, duration, resolution, or aspect ratio in **Options** when you need to override the defaults. Check [current pricing](https://platform.acedata.cloud/models?utm_source=opensource&utm_medium=referral&utm_campaign=evergreen) and balance before executing once. Keep the returned ID and query it after a timeout; restarting creation can incur another charge. Each incoming item can create a separate task. No model fallback is added by this integration.
 
 The API-key screenshots below are real platform references; this README does not claim that they show an n8n installation or output. Native n8n installation/configuration screenshots must identify the actual package/version and contain no secret. All customer-facing node text and documentation remain English to match [n8n verification requirements](https://docs.n8n.io/connect/create-nodes/build-your-node/reference/verification-guidelines/).
 
@@ -65,7 +65,7 @@ Video creation supports text-to-video and image-to-video with a first frame and 
 
 ## Generate and wait for a result
 
-Import [`examples/generate-and-wait.json`](examples/generate-and-wait.json), assign your credential to both Seedance nodes, and edit the prompt and model in **Create**.
+Import [`examples/generate-and-wait.json`](examples/generate-and-wait.json), assign your credential to both Seedance nodes, and edit the prompt and use **Create → Options → Model** if you need a specific model. Existing workflows using node version 1 retain their saved top-level settings.
 
 The template submits once, then queries the returned task every 15 seconds. A separate 30-minute deadline bounds the loop. A failed task or deadline ends with an explicit failure; a completed task exposes the final media in `data`. The deadline does not cancel an already submitted service task; its ID remains available in the execution history.
 
