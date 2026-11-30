@@ -19,8 +19,11 @@ async function get(url) {
 	assert.ok(response.ok, `GET ${url}: HTTP ${response.status}`);
 	return response;
 }
-const registryUrl = `https://registry.npmjs.org/${encodeURIComponent(source.name)}/${version}`;
-const metadata = await (await get(registryUrl)).json();
+const registryUrl = `https://registry.npmjs.org/${encodeURIComponent(source.name).replace(/^%40/, '@')}`;
+// The per-version URL can retain a cached 404 after npm accepts a publish.
+const packument = await (await get(registryUrl)).json();
+const metadata = packument.versions?.[version];
+assert.ok(metadata, `${source.name}@${version} is missing from the npm package index`);
 assert.equal(metadata.name, source.name);
 assert.equal(metadata.version, version);
 assert.equal(new URL(metadata.dist.tarball).origin, 'https://registry.npmjs.org');
@@ -69,9 +72,7 @@ const receipt = {
 	name: source.name,
 	version,
 	registryUrl,
-	latest: (
-		await (await get(`https://registry.npmjs.org/${encodeURIComponent(source.name)}/latest`)).json()
-	).version,
+	latest: packument['dist-tags']?.latest,
 	tarballUrl: metadata.dist.tarball,
 	npmIntegrity: metadata.dist.integrity,
 	actualIntegrity: integrity,
