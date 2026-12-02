@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.7
+
+- Clarify how to create the first API key from the General application card.
+
 ## 0.1.6
 
 - Correct the General Application key setup instructions in the packaged README.
