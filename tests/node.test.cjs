@@ -113,6 +113,7 @@ test('query preserves pending, success and terminal failure independently', asyn
 		[
 			{
 				id: 'task-1',
+				finished_at: 1700000000,
 				response: {
 					success: true,
 					data: { content: { video_url: 'https://example.com/video.mp4' } },
@@ -148,6 +149,89 @@ test('query preserves pending, success and terminal failure independently', asyn
 	}
 });
 
+test('unfinished previews stay processing and are not exposed as final data', async () => {
+	const preview = {
+		id: 'task-1',
+		finished_at: null,
+		response: {
+			success: true,
+			data: { status: 'running', content: { video_url: 'https://example.com/preview.mp4' } },
+		},
+	};
+	const ctx = context({ resource: 'task', operation: 'get', taskId: 'task-1' }, [preview]);
+	const [items] = await new Seedance().execute.call(ctx);
+	assert.equal(items[0].json.status, 'processing');
+	assert.equal(items[0].json.finished, false);
+	assert.equal(items[0].json.successful, null);
+	assert.equal(items[0].json.data, null);
+});
+
+test('a completed response without a video is not reported as success', () => {
+	const result = taskResult({
+		id: 'task-1',
+		finished_at: 1700000000,
+		response: { success: true, data: { status: 'succeeded' } },
+	});
+	assert.equal(result.status, 'failed');
+	assert.equal(result.finished, true);
+	assert.equal(result.successful, false);
+	assert.match(result.error.message, /video/i);
+	assert.equal(
+		taskResult({
+			id: 'task-1',
+			finished_at: 1700000000,
+			response: { success: true, data: { content: { video_url: 'https://' } } },
+		}).status,
+		'failed',
+	);
+});
+
+test('a running status or invalid completion time cannot publish a preview', () => {
+	const data = { status: 'running', video_url: 'https://example.com/preview.mp4' };
+	for (const finished_at of [null, 'invalid', 1700000000]) {
+		const result = taskResult({ id: 'task-1', finished_at, response: { success: true, data } });
+		assert.equal(result.status, 'processing');
+		assert.equal(result.data, null);
+	}
+	const running = taskResult({
+		id: 'task-1',
+		response: { success: false, data: { status: 'running' } },
+	});
+	assert.equal(running.status, 'processing');
+	assert.equal(running.finished, false);
+	assert.equal(
+		taskResult({
+			id: 'task-1',
+			response: { success: false, error: { message: 'Rejected' }, data: { status: 'running' } },
+		}).status,
+		'failed',
+	);
+});
+
+test('query rejects a different original task ID', async () => {
+	const ctx = context({ resource: 'task', operation: 'get', taskId: 'task-1' }, [
+		{ id: 'other-task', finished_at: 1700000000, response: { success: true } },
+	]);
+	await assert.rejects(new Seedance().execute.call(ctx), /different task ID/i);
+	assert.equal(ctx.calls.length, 1);
+});
+
+test('single and batch queries reject mismatched result IDs', async () => {
+	const single = context({ resource: 'task', operation: 'get', taskId: 'task-1' }, [
+		{ id: 'task-1', response: { task_id: 'other-task' } },
+	]);
+	await assert.rejects(new Seedance().execute.call(single), /different task ID/i);
+	const batch = context({ resource: 'task', operation: 'getMany', taskIds: 'one,two' }, [
+		{ items: [{ id: 'one' }, { id: 'other-task' }] },
+	]);
+	await assert.rejects(new Seedance().execute.call(batch), /different task ID/i);
+	const id = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
+	const sameUuid = context({ resource: 'task', operation: 'get', taskId: id }, [
+		{ id: id.toUpperCase(), response: { task_id: id } },
+	]);
+	assert.equal((await new Seedance().execute.call(sameUuid))[0][0].json.status, 'processing');
+});
+
 test('top-level success alone is not proof that a task completed', () => {
 	assert.equal(taskResult({ id: 'task-1', success: true }).finished, false);
 	assert.equal(
@@ -165,6 +249,7 @@ test('batch query returns paired items and handles an empty result', async () =>
 					{ id: 'one' },
 					{
 						id: 'two',
+						finished_at: 1700000000,
 						response: {
 							success: true,
 							data: { content: { video_url: 'https://example.com/video.mp4' } },

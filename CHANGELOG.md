@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.8
+
+- Keep unfinished task previews in processing state and require a final video URL for success.
+- Reject task results that do not match the requested ID.
+
 ## 0.1.7
 
 - Clarify how to create the first API key from the General application card.

@@ -2,15 +2,13 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFile, mkdir, writeFile } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import readmePolicy from './release-readme-policy.cjs';
 
 const source = JSON.parse(await readFile('package.json', 'utf8'));
 const version = process.env.PACKAGE_VERSION || source.version;
 assert.match(version, /^\d+\.\d+\.\d+$/);
 // Pull requests also verify the already published package before the rename.
-const introduced = [0, 1, 4];
-const parts = version.split('.').map(Number);
-const firstDifference = parts.findIndex((part, index) => part !== introduced[index]);
-const hasShortName = firstDifference < 0 || parts[firstDifference] > introduced[firstDifference];
+const hasShortName = readmePolicy.versionAtLeast(version, [0, 1, 4]);
 const expectedDisplayName = hasShortName ? "Seedance" : "Seedance by Ace Data Cloud";
 const directory = 'artifacts/published';
 await mkdir(directory, { recursive: true });
@@ -58,7 +56,7 @@ const discovery = manifest.n8n.nodes.map((path) => {
 });
 const readme = read('README.md');
 for (const text of [
-	'Initialize General Application',
+	...readmePolicy.expectedKeyGuide(version),
 	'Manage Keys',
 	'Allowed APIs',
 	'utm_source=opensource',
