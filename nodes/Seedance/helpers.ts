@@ -12,24 +12,78 @@ export function object(value: unknown): IDataObject {
 		: {};
 }
 
+export function sameTaskId(left: string, right: string): boolean {
+	const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+	return uuid.test(left) && uuid.test(right)
+		? left.toLowerCase() === right.toLowerCase()
+		: left === right;
+}
+
+function hasVideo(value: unknown): boolean {
+	if (Array.isArray(value)) return value.some(hasVideo);
+	if (value === null || typeof value !== 'object') return false;
+	const item = object(value);
+	if (
+		['video_url', 'file_url', 'url'].some((key) => {
+			if (typeof item[key] !== 'string') return false;
+			try {
+				const url = new URL(item[key] as string);
+				return (url.protocol === 'https:' || url.protocol === 'http:') && Boolean(url.hostname);
+			} catch {
+				return false;
+			}
+		})
+	)
+		return true;
+	return ['content', 'output', 'videos', 'data'].some((key) => hasVideo(item[key]));
+}
+
 export function taskResult(record: IDataObject): IDataObject {
 	const response = object(record.response);
-	const state = String(record.state ?? record.status ?? '').toLowerCase();
+	const data = object(response.data);
+	const states = [
+		record.state,
+		record.status,
+		response.state,
+		response.status,
+		data.state,
+		data.status,
+	]
+		.filter((state): state is string => typeof state === 'string' && state.length > 0)
+		.map((state) => state.toLowerCase());
+	const completedStates = ['succeeded', 'success', 'completed', 'complete', 'finished'];
+	const active = states.some((state) =>
+		['pending', 'running', 'processing', 'queued', 'in_progress'].includes(state),
+	);
+	const error = response.error ?? record.error;
+	const hasError =
+		error !== null && typeof error === 'object' ? Object.keys(error).length > 0 : Boolean(error);
 	const failed =
-		response.success === false ||
-		record.success === false ||
-		['failed', 'error', 'cancelled', 'canceled'].includes(state);
-	const complete =
+		(!active && (response.success === false || record.success === false)) ||
+		hasError ||
+		states.some((state) =>
+			['failed', 'error', 'cancelled', 'canceled', 'rejected'].includes(state),
+		);
+	const hasFinishedAt =
+		typeof record.finished_at === 'number' && Number.isFinite(record.finished_at);
+	const successSignal =
+		response.success === true || states.some((state) => completedStates.includes(state));
+	const terminal =
+		hasFinishedAt &&
 		!failed &&
-		(response.success === true ||
-			['succeeded', 'success', 'completed', 'complete'].includes(state));
+		successSignal &&
+		states.every((state) => completedStates.includes(state));
+	const missingVideo = terminal && !hasVideo(response.data);
+	const complete = terminal && !missingVideo;
 	return {
 		taskId: record.id ?? record.task_id ?? '',
-		status: failed ? 'failed' : complete ? 'succeeded' : 'processing',
-		finished: failed || complete,
-		successful: failed ? false : complete ? true : null,
-		data: response.data ?? null,
-		error: response.error ?? record.error ?? null,
+		status: failed || missingVideo ? 'failed' : complete ? 'succeeded' : 'processing',
+		finished: failed || missingVideo || complete,
+		successful: failed || missingVideo ? false : complete ? true : null,
+		data: complete ? (response.data ?? null) : null,
+		error: missingVideo
+			? { message: 'The completed task did not return a video URL.' }
+			: (response.error ?? record.error ?? null),
 		traceId: record.trace_id ?? response.trace_id ?? null,
 	};
 }

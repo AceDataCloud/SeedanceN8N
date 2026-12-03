@@ -12,6 +12,7 @@ import {
 	output,
 	request,
 	requiredText,
+	sameTaskId,
 	submissionResult,
 	taskResult,
 } from './helpers';
@@ -61,10 +62,13 @@ export class Seedance implements INodeType {
 				const simplify = this.getNodeParameter('simplify', index, true) as boolean;
 				if (resource === 'task') {
 					let body: IDataObject;
+					let requestedIds: string[];
 					if (operation === 'get') {
+						const id = requiredText(this.getNodeParameter('taskId', index), 'Task ID');
+						requestedIds = [id];
 						body = {
 							action: 'retrieve',
-							id: requiredText(this.getNodeParameter('taskId', index), 'Task ID'),
+							id,
 						};
 					} else if (operation === 'getMany') {
 						const ids = requiredText(this.getNodeParameter('taskIds', index), 'Task IDs')
@@ -73,6 +77,7 @@ export class Seedance implements INodeType {
 							.filter(Boolean);
 						if (!ids.length || ids.length > 50)
 							throw new NodeOperationError(this.getNode(), 'Provide between 1 and 50 task IDs');
+						requestedIds = ids;
 						body = { action: 'retrieve_batch', ids };
 					} else {
 						throw new NodeOperationError(this.getNode(), 'Select a supported task operation');
@@ -85,11 +90,28 @@ export class Seedance implements INodeType {
 							'The service returned an unexpected task list',
 						);
 					const valid = records.map((record) => object(record));
-					if (valid.some((record) => !record.id && !record.task_id))
+					if (
+						valid.some(
+							(record) =>
+								typeof (record.id ?? record.task_id) !== 'string' || !(record.id ?? record.task_id),
+						)
+					)
 						throw new NodeOperationError(
 							this.getNode(),
 							'The task was not found. Check the task ID and service credential',
 						);
+					for (const record of valid) {
+						const id = (record.id ?? record.task_id) as string;
+						const resultId = object(record.response).task_id;
+						if (
+							!requestedIds.some((requested) => sameTaskId(requested, id)) ||
+							(resultId != null && (typeof resultId !== 'string' || !sameTaskId(id, resultId)))
+						)
+							throw new NodeOperationError(
+								this.getNode(),
+								'The service returned a different task ID',
+							);
+					}
 					result.push(
 						...output(
 							this,

@@ -74,6 +74,8 @@ With **Simplify** enabled:
 - Create returns `taskId`, `status: "submitted"`, `finished: false`, `successful: null`, and `traceId`.
 - Task Get returns `taskId`, `status` (`processing`, `succeeded`, or `failed`), `finished`, `successful`, `data`, `error`, and `traceId`.
 - The video URL is typically in `data.content.video_url`.
+- An unfinished task remains `processing` and does not expose preview data as a final result. A completed task without a video URL is reported as failed.
+- Task results must match the requested task ID; a mismatched response fails the query.
 
 Disable **Simplify** to receive the raw API response. A submission acknowledgment is not a completed generation.
 
