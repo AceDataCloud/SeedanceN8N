@@ -1,8 +1,10 @@
 import type { INodeProperties } from 'n8n-workflow';
 
 export const SEEDANCE_OPTIONS_VERSION = 1.1;
+export const SEEDANCE_20_STANDARD_MODEL = 'doubao-seedance-2-0-260128';
+export const SEEDANCE_25_MODEL = 'doubao-seedance-2-5-260628';
 export const videoDefaults = {
-	model: 'doubao-seedance-2-0-260128',
+	model: SEEDANCE_20_STANDARD_MODEL,
 	duration: 5,
 	resolution: '720p',
 	ratio: '16:9',
@@ -61,11 +63,12 @@ const videoSettings: INodeProperties[] = [
 		type: 'number',
 		default: 5,
 		typeOptions: {
-			minValue: 4,
-			maxValue: 15,
+			minValue: -1,
+			maxValue: 30,
 			numberPrecision: 0,
 		},
-		description: 'Video length in seconds. Supported lengths depend on the model.',
+		description:
+			'Video length in seconds. Choose -1 for automatic length when the model supports it.',
 	},
 	{
 		displayName: 'Resolution',
@@ -85,7 +88,12 @@ const videoSettings: INodeProperties[] = [
 				name: '1080p',
 				value: '1080p',
 			},
+			{
+				name: '4k',
+				value: '4k',
+			},
 		],
+		description: 'Choose 4k only with Seedance 2.0 Standard. Fast and Mini support up to 720p.',
 	},
 	{
 		displayName: 'Aspect Ratio',
@@ -101,9 +109,10 @@ const videoSettings: INodeProperties[] = [
 			{ name: '9:16', value: '9:16' },
 			{ name: 'Adaptive', value: 'adaptive' },
 		],
+		description: 'Seedance 2.5 first/last frames, editing, and extension require Adaptive',
 	},
 ];
-const originalOptions: INodeProperties[] = [
+const frameOptions: INodeProperties[] = [
 	{
 		displayName: 'Generate Audio',
 		name: 'generateAudio',
@@ -116,6 +125,7 @@ const originalOptions: INodeProperties[] = [
 		name: 'lastFrameUrl',
 		type: 'string',
 		default: '',
+		displayOptions: { show: { '/inputMode': ['image'] } },
 		description: 'Optional public HTTP or HTTPS last frame for image-to-video mode',
 	},
 	{
@@ -124,6 +134,44 @@ const originalOptions: INodeProperties[] = [
 		type: 'boolean',
 		default: false,
 		description: 'Whether to return the generated last frame',
+	},
+];
+
+const referenceTaskType: INodeProperties = {
+	displayName: 'Reference Task Type',
+	name: 'referenceTaskType',
+	type: 'options',
+	default: 'auto',
+	options: [
+		{ name: 'Auto', value: 'auto' },
+		{ name: 'Edit', value: 'edit' },
+		{ name: 'Extend', value: 'extend' },
+		{ name: 'Reference', value: 'reference' },
+	],
+	description:
+		'Edit and extend require a reference video and adaptive aspect ratio. Edit also requires duration -1.',
+};
+const outputFormat: INodeProperties = {
+	displayName: 'Output Format',
+	name: 'outputFormat',
+	type: 'options',
+	default: 'mp4',
+	options: [
+		{ name: 'MOV', value: 'mov' },
+		{ name: 'MP4', value: 'mp4' },
+	],
+	description: 'Optional output format for Seedance 2.5',
+};
+const modelOptions = (modelParameter: string): INodeProperties[] => [
+	{
+		...outputFormat,
+		displayOptions: { show: { [modelParameter]: [SEEDANCE_25_MODEL] } },
+	},
+	{
+		...referenceTaskType,
+		displayOptions: {
+			show: { '/inputMode': ['reference'], [modelParameter]: [SEEDANCE_25_MODEL] },
+		},
 	},
 ];
 
@@ -247,6 +295,10 @@ export const properties: INodeProperties[] = [
 				value: 'image',
 			},
 			{
+				name: 'Multimodal Reference',
+				value: 'reference',
+			},
+			{
 				name: 'Text to Video',
 				value: 'text',
 			},
@@ -271,6 +323,44 @@ export const properties: INodeProperties[] = [
 		},
 		description: 'Public HTTP or HTTPS URL of the first frame',
 	},
+	{
+		displayName: 'Reference Media',
+		name: 'referenceMedia',
+		type: 'fixedCollection',
+		default: {},
+		placeholder: 'Add Reference',
+		typeOptions: { multipleValues: true },
+		required: true,
+		displayOptions: { show: { resource: ['video'], inputMode: ['reference'] } },
+		description: 'Use only media you own or are authorized to use',
+		options: [
+			{
+				name: 'items',
+				displayName: 'Reference',
+				values: [
+					{
+						displayName: 'Type',
+						name: 'kind',
+						type: 'options',
+						default: 'image',
+						options: [
+							{ name: 'Audio', value: 'audio' },
+							{ name: 'Image', value: 'image' },
+							{ name: 'Video', value: 'video' },
+						],
+					},
+					{
+						displayName: 'URL',
+						name: 'url',
+						type: 'string',
+						default: '',
+						required: true,
+						description: 'Public HTTP or HTTPS URL for this reference',
+					},
+				],
+			},
+		],
+	},
 	...videoSettings.map((field) => ({ ...field, displayOptions: legacyVideoSettings })),
 	{
 		displayName: 'Options',
@@ -279,7 +369,7 @@ export const properties: INodeProperties[] = [
 		default: {},
 		placeholder: 'Add Option',
 		displayOptions: legacyVideoSettings,
-		options: originalOptions,
+		options: [...frameOptions, ...modelOptions('/model')],
 	},
 	{
 		displayName: 'Options',
@@ -288,7 +378,7 @@ export const properties: INodeProperties[] = [
 		default: {},
 		placeholder: 'Add Option',
 		displayOptions: { show: { resource: ['video'], '@version': [SEEDANCE_OPTIONS_VERSION] } },
-		options: [modelControl, ...videoSettings, ...originalOptions],
+		options: [modelControl, ...videoSettings, ...frameOptions, ...modelOptions('model')],
 	},
 	{
 		displayName: 'Simplify',

@@ -61,7 +61,19 @@ The token is stored in n8n's credential store and sent as a Bearer token only to
 | Task | Get | Returns a task's state and final result |
 | Task | Get Many | Queries up to 50 comma-separated task IDs |
 
-Video creation supports text-to-video and image-to-video with a first frame and optional last frame, model selection, aspect ratio, resolution, duration, and optional audio. Model capabilities differ; this initial node exposes a focused subset of the API.
+For multimodal generation, choose **Input Mode → Multimodal Reference**, then add each authorized public HTTP or HTTPS media URL under **Reference Media**. Add images, audio, and videos in the order in which your prompt refers to them. Use **Image to Video** for first and last frames. The service checks input format, size, duration, and access.
+
+| Seedance model | Video duration in seconds | Maximum resolution | Multimodal references per request |
+| --- | --- | --- | --- |
+| 1.0 | 2–12 | See the [service documentation](https://platform.acedata.cloud/documents/seedance-videos?utm_source=opensource&utm_medium=referral&utm_campaign=evergreen) | — |
+| 1.5 | 4–12 or `-1` | 1080p | — |
+| 2.0 Standard | 4–15 or `-1` | 4k | 9 images, 3 audio clips, 3 videos. Audio requires an image or video. |
+| 2.0 Fast and Mini | 4–15 or `-1` | 720p | 9 images, 3 audio clips, 3 videos. Audio requires an image or video. |
+| 2.5 | 4–30 or `-1` | 1080p | 30 images, 10 audio clips, 10 videos. Audio can be the only reference media. |
+
+For Seedance 2.5 editing or extension, add a reference video, choose **Options → Model** and select **Reference Task Type → Edit** or **Extend**. Set **Aspect Ratio** to **Adaptive**. Editing requires **Duration** `-1`. The **Adaptive** ratio also applies when using Seedance 2.5 first or last frames. The optional Seedance 2.5 **Output Format** is MP4 or MOV.
+
+Use the [Seedance API](https://platform.acedata.cloud/documents/seedance-videos?utm_source=opensource&utm_medium=referral&utm_campaign=evergreen) directly for inline Base64 references, web search, or priority settings. Model availability and pricing depend on your account and the selected model.
 
 ## Generate and wait for a result
 

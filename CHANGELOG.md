@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.9
+
+- Add ordered image, audio, and video references for Seedance 2.0 and 2.5.
+- Add Seedance 2.5 video editing, extension, and output format options.
+- Expose duration and resolution settings supported by each model.
+
 ## 0.1.8
 
 - Keep unfinished task previews in processing state and require a final video URL for success.

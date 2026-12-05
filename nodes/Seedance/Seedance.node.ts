@@ -10,13 +10,20 @@ import {
 	failure,
 	object,
 	output,
+	referenceContent,
 	request,
 	requiredText,
 	sameTaskId,
 	submissionResult,
 	taskResult,
 } from './helpers';
-import { properties, SEEDANCE_OPTIONS_VERSION, videoDefaults } from './properties';
+import {
+	properties,
+	SEEDANCE_20_STANDARD_MODEL,
+	SEEDANCE_25_MODEL,
+	SEEDANCE_OPTIONS_VERSION,
+	videoDefaults,
+} from './properties';
 
 export class Seedance implements INodeType {
 	description: INodeTypeDescription = {
@@ -27,14 +34,14 @@ export class Seedance implements INodeType {
 		version: [1, SEEDANCE_OPTIONS_VERSION],
 		subtitle: '={{$parameter["operation"] + ": " + $parameter["resource"]}}',
 		description:
-			'Create Seedance videos from text or frames and retrieve the same task through Ace Data Cloud',
+			'Create Seedance videos from text, frames, or multimodal references and retrieve the same task through Ace Data Cloud',
 		defaults: { name: 'Seedance' },
 		inputs: [NodeConnectionTypes.Main],
 		outputs: [NodeConnectionTypes.Main],
 		usableAsTool: true,
 		credentials: [{ name: 'aceDataSeedanceApi', required: true }],
 		codex: {
-			alias: ['seedance', 'seedance video', 'image to video'],
+			alias: ['seedance', 'seedance video', 'image to video', 'video reference'],
 			categories: ['Marketing & Content'],
 			resources: {
 				primaryDocumentation: [
@@ -125,6 +132,14 @@ export class Seedance implements INodeType {
 					const prompt = requiredText(this.getNodeParameter('prompt', index), 'Prompt');
 					const options = object(this.getNodeParameter('options', index, {}));
 					const mode = this.getNodeParameter('inputMode', index, 'text') as string;
+					const usesOptions = this.getNode().typeVersion >= SEEDANCE_OPTIONS_VERSION;
+					const model = usesOptions
+						? (options.model ?? videoDefaults.model)
+						: this.getNodeParameter('model', index);
+					const is10 = typeof model === 'string' && model.startsWith('doubao-seedance-1-0-');
+					const is15 = model === 'doubao-seedance-1-5-pro-251215';
+					const is20 = typeof model === 'string' && model.startsWith('doubao-seedance-2-0-');
+					const is25 = model === SEEDANCE_25_MODEL;
 					const content: IDataObject[] = [{ type: 'text', text: prompt }];
 					if (mode === 'image') {
 						const imageUrl = requiredText(
@@ -146,14 +161,24 @@ export class Seedance implements INodeType {
 								);
 							content.push({ type: 'image_url', role: 'last_frame', image_url: { url } });
 						}
+					} else if (mode === 'reference') {
+						if (!is20 && !is25)
+							throw new NodeOperationError(
+								this.getNode(),
+								'Multimodal references require a Seedance 2.0 or 2.5 model',
+							);
+						content.push(
+							...referenceContent(
+								this.getNode(),
+								this.getNodeParameter('referenceMedia', index, {}),
+								is25,
+							),
+						);
 					} else if (mode !== 'text') {
 						throw new NodeOperationError(this.getNode(), 'Select a supported input mode');
 					}
-					const usesOptions = this.getNode().typeVersion >= SEEDANCE_OPTIONS_VERSION;
 					const body: IDataObject = {
-						model: usesOptions
-							? (options.model ?? videoDefaults.model)
-							: this.getNodeParameter('model', index),
+						model,
 						content,
 						async: true,
 						duration: usesOptions
@@ -166,16 +191,64 @@ export class Seedance implements INodeType {
 							? (options.ratio ?? videoDefaults.ratio)
 							: this.getNodeParameter('ratio', index, videoDefaults.ratio),
 					};
+					const minimum = is10 ? 2 : 4;
+					const maximum = is25 ? 30 : is10 || is15 ? 12 : 15;
 					if (
 						typeof body.duration !== 'number' ||
 						!Number.isInteger(body.duration) ||
-						body.duration < 4 ||
-						body.duration > 15
+						((body.duration !== -1 || is10) && (body.duration < minimum || body.duration > maximum))
 					)
 						throw new NodeOperationError(
 							this.getNode(),
-							'Duration must be a whole number between 4 and 15 seconds',
+							`Duration must be a whole number from ${minimum} to ${maximum}${is10 ? '' : ' or -1'}`,
 						);
+					if (
+						model !== SEEDANCE_20_STANDARD_MODEL &&
+						(body.resolution === '4k' || (is20 && body.resolution === '1080p'))
+					) {
+						throw new NodeOperationError(
+							this.getNode(),
+							'Resolution is not supported by the selected model',
+						);
+					}
+					if (is25 && mode === 'image' && body.ratio !== 'adaptive') {
+						throw new NodeOperationError(
+							this.getNode(),
+							'Seedance 2.5 first and last frames require adaptive aspect ratio',
+						);
+					}
+					if (options.referenceTaskType !== undefined) {
+						const taskType = options.referenceTaskType;
+						if (
+							!is25 ||
+							mode !== 'reference' ||
+							!['auto', 'reference', 'edit', 'extend'].includes(String(taskType))
+						)
+							throw new NodeOperationError(
+								this.getNode(),
+								'Reference Task Type requires Seedance 2.5 multimodal reference mode',
+							);
+						if (
+							(taskType === 'edit' || taskType === 'extend') &&
+							(body.ratio !== 'adaptive' || !content.some((item) => item.type === 'video_url'))
+						) {
+							throw new NodeOperationError(
+								this.getNode(),
+								'Edit and extend require a reference video and adaptive aspect ratio',
+							);
+						}
+						if (taskType === 'edit' && body.duration !== -1)
+							throw new NodeOperationError(this.getNode(), 'Edit requires duration -1');
+						body.omni_reference_task_type = taskType;
+					}
+					if (options.outputFormat !== undefined) {
+						if (!is25 || !['mp4', 'mov'].includes(String(options.outputFormat)))
+							throw new NodeOperationError(
+								this.getNode(),
+								'Output Format is supported only by Seedance 2.5',
+							);
+						body.output_format = options.outputFormat;
+					}
 					if (typeof options.generateAudio === 'boolean')
 						body.generate_audio = options.generateAudio;
 					if (typeof options.returnLastFrame === 'boolean')

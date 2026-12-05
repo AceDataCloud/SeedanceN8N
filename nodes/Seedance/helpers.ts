@@ -12,6 +12,57 @@ export function object(value: unknown): IDataObject {
 		: {};
 }
 
+export function referenceContent(
+	node: ReturnType<IExecuteFunctions['getNode']>,
+	value: unknown,
+	isSeedance25: boolean,
+): IDataObject[] {
+	const items = object(value).items;
+	if (!Array.isArray(items) || items.length === 0) {
+		throw new NodeOperationError(node, 'Add at least one reference image, audio, or video');
+	}
+
+	const limits = isSeedance25
+		? { image: 30, audio: 10, video: 10 }
+		: { image: 9, audio: 3, video: 3 };
+	if (items.length > limits.image + limits.audio + limits.video) {
+		throw new NodeOperationError(node, 'Reference count exceeds the selected model limit');
+	}
+	const counts = { image: 0, audio: 0, video: 0 };
+	const references = items.map((item) => {
+		const { kind, url: inputUrl } = object(item);
+		if (kind !== 'image' && kind !== 'audio' && kind !== 'video') {
+			throw new NodeOperationError(node, 'Select a supported reference type');
+		}
+		const url = requiredText(inputUrl, 'Reference URL');
+		const message = 'Reference URL must be a public HTTP or HTTPS URL without credentials';
+		if (!/^https?:\/\//i.test(url)) throw new NodeOperationError(node, message);
+		let parsed: URL;
+		try {
+			parsed = new URL(url);
+		} catch {
+			throw new NodeOperationError(node, message);
+		}
+		if (parsed.username || parsed.password) throw new NodeOperationError(node, message);
+		counts[kind] += 1;
+		if (counts[kind] > limits[kind]) {
+			throw new NodeOperationError(
+				node,
+				`The selected model accepts at most ${limits[kind]} ${kind} references`,
+			);
+		}
+		const type = `${kind}_url`;
+		return { type, role: `reference_${kind}`, [type]: { url } };
+	});
+	if (!isSeedance25 && counts.audio && !counts.image && !counts.video) {
+		throw new NodeOperationError(
+			node,
+			'Seedance 2.0 audio reference also requires an image or video',
+		);
+	}
+	return references;
+}
+
 export function sameTaskId(left: string, right: string): boolean {
 	const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 	return uuid.test(left) && uuid.test(right)
